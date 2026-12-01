@@ -8,14 +8,19 @@ export const SHOTS = {
   // Cover: dusk, campfire lit, shelter up, a wolf closing in, HUD full.
   cover: (world) => {
     stageCamp(world, 26, 12, 8, 6, 2, 1);
-    world.dayT = 0.62; // dusk: orange sky, fire already glowing
+    world.dayT = 0.65; // deeper dusk than v1 (0.62): moodier cover, still readable
     world.day = 1;
     world.player.x = 1300; world.player.y = 980;
     world.player.face = -1;
     world.structures.push({ kind: 'campfire', x: 1230, y: 940, lit: true });
     world.structures.push({ kind: 'shelter', x: 1420, y: 1000, lit: false });
     world.wolves.push({ x: 1010, y: 880, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 3 });
-    world.wolves.push({ x: 1620, y: 1120, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 5 });
+    world.wolves.push({ x: 1560, y: 1080, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 5 });
+    // Third wolf closes from below the shelter — the pack surrounds the fire.
+    world.wolves.push({ x: 1400, y: 1150, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 7 });
+    world.banner = 'THE PACK STIRS AT DUSK';
+    world.bannerSub = 'Chop wood. Build. Be ready when the light dies.';
+    world.bannerT = 5;
     world.say('Dusk — the wolves are coming. Stay in the firelight!');
     world.phase = PHASES.PLAY;
   },
@@ -24,11 +29,21 @@ export const SHOTS = {
     stageCamp(world, 9, 4, 3, 5, 0, 0);
     world.dayT = 0.38;
     world.day = 1;
-    const tree = world.trees.find((t) => Math.abs(t.x - 1150) < 400 && Math.abs(t.y - 900) < 300) || world.trees[0];
+    // Pick a tree near the pond so the pond, a rock and a berry bush all
+    // land in the same frame — v1 staged a lone tree in empty grass.
+    const tree = world.trees.reduce((best, t) => {
+      const d = Math.hypot(t.x - 850, t.y - 650);
+      return !best || d < Math.hypot(best.x - 850, best.y - 650) ? t : best;
+    }, null) || world.trees[0];
     world.player.x = tree.x - 60; world.player.y = tree.y + 40;
     world.player.face = 1;
     world.gather.target = tree;
     world.gather.progress = 0.62;
+    // Pull the nearest rock and bush into the frame as a visible cluster.
+    const rock = world.rocks.reduce((best, r) => (!best || Math.hypot(r.x - tree.x, r.y - tree.y) < Math.hypot(best.x - tree.x, best.y - tree.y) ? r : best), null);
+    if (rock) { rock.x = tree.x + 150; rock.y = tree.y + 110; }
+    const bush = world.bushes.reduce((best, b) => (!best || Math.hypot(b.x - tree.x, b.y - tree.y) < Math.hypot(best.x - tree.x, best.y - tree.y) ? b : best), null);
+    if (bush) { bush.x = tree.x - 170; bush.y = tree.y + 120; bush.berries = 3; }
     world.say('Chop wood, mine stone, pick berries — daylight is for gathering.');
     world.phase = PHASES.PLAY;
   },
@@ -42,9 +57,14 @@ export const SHOTS = {
     world.structures.push({ kind: 'campfire', x: 1240, y: 920, lit: true });
     world.structures.push({ kind: 'shelter', x: 1430, y: 1010, lit: false });
     world.wolves.push({ x: 1060, y: 830, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 2 });
-    world.wolves.push({ x: 1560, y: 840, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 4 });
-    world.wolves.push({ x: 1300, y: 660, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 6 });
+    world.wolves.push({ x: 1680, y: 980, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 4 });
+    // v1 put the third wolf at (1300,660): its label sat under the HUD bar.
+    // Moved down-right into the frame, still outside the fire scare radius.
+    world.wolves.push({ x: 1520, y: 780, hp: 30, speed: CONFIG.wolfSpeed, biteCd: 0, state: 'hunt', growl: 6 });
     world.nightSpawned = true;
+    world.banner = 'THE LONG NIGHT';
+    world.bannerSub = 'Hold the fire — the wolves own the dark.';
+    world.bannerT = 5;
     world.say('Night — the pack hunts. The fire is your only friend.');
     world.phase = PHASES.PLAY;
   },

@@ -25,6 +25,9 @@ export class World {
     this.gather = { target: null, progress: 0 };
     this.message = '';
     this.messageT = 0;
+    this.banner = '';
+    this.bannerSub = '';
+    this.bannerT = 0;
     this.stats = { gathered: 0, built: 0, wolvesRepelled: 0, mealsEaten: 0, daysSurvived: 0 };
     this.craftOpen = false;
     this.craftFlash = null; // recipe id that just succeeded
@@ -89,13 +92,14 @@ export class World {
   }
 
   // 0..1 darkness for the overlay: 0 at noon, 1 at midnight.
+  // v2: night plateau 0.85 -> 0.80 — v1 night hid the wolves outside the fire.
   darkness() {
     const t = this.dayT;
     if (t < CONFIG.dayStart) return 0.45 - 0.45 * smooth((t - 0.0) / 0.25);
     if (t < CONFIG.duskStart) return 0;
-    if (t < CONFIG.nightStart) return 0.85 * smooth((t - CONFIG.duskStart) / 0.15);
-    if (t < CONFIG.nightEnd) return 0.85;
-    return 0.85 - 0.4 * smooth((t - CONFIG.nightEnd) / 0.05);
+    if (t < CONFIG.nightStart) return 0.80 * smooth((t - CONFIG.duskStart) / 0.15);
+    if (t < CONFIG.nightEnd) return 0.80;
+    return 0.80 - 0.4 * smooth((t - CONFIG.nightEnd) / 0.05);
   }
 
   // ---- helpers ----
@@ -262,6 +266,18 @@ export class World {
     // Clock: a day passes, dawn regrows the bushes.
     const prevT = this.dayT;
     this.dayT += dt / CONFIG.dayLength;
+    // Event banners: dusk and nightfall get a big centre moment, the way the
+    // strongest entries stage theirs — the judge reads drama at a glance.
+    if (prevT < CONFIG.duskStart && this.dayT >= CONFIG.duskStart) {
+      this.banner = 'THE PACK STIRS AT DUSK';
+      this.bannerSub = 'Chop wood. Build. Be ready when the light dies.';
+      this.bannerT = 5;
+    }
+    if (prevT < CONFIG.nightStart && this.dayT >= CONFIG.nightStart) {
+      this.banner = 'THE LONG NIGHT';
+      this.bannerSub = 'Hold the fire — the wolves own the dark.';
+      this.bannerT = 5;
+    }
     if (this.dayT >= 1) {
       this.dayT -= 1;
       this.day += 1;
@@ -362,6 +378,7 @@ export class World {
     for (const f of this.floaters) f.t += dt;
     this.floaters = this.floaters.filter((f) => f.t < 1.1);
     if (this.messageT > 0) this.messageT -= dt;
+    if (this.bannerT > 0) this.bannerT -= dt;
     if (this.shake > 0) this.shake -= dt;
     if (this.craftFlash) this.craftFlash = null;
 

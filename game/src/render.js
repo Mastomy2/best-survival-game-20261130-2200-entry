@@ -65,6 +65,7 @@ export class Renderer {
     ctx.restore();
     this.drawLight(ctx, world, camX, camY, W, H);
     this.drawHud(ctx, world, input, W, H);
+    if (world.bannerT > 0 && world.banner) this.drawBanner(ctx, world, W, H);
     if (world.phase === PHASES.TITLE) this.drawTitle(ctx, world, W, H, time);
     if (world.phase === PHASES.PAUSED) this.drawPaused(ctx, W, H);
     if (world.phase === PHASES.OVER) this.drawGameOver(ctx, world, W, H);
@@ -126,6 +127,27 @@ export class Renderer {
     ctx.beginPath(); ctx.arc(world.clearing.x, world.clearing.y, world.clearing.r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.08)';
     ctx.beginPath(); ctx.arc(world.clearing.x, world.clearing.y, world.clearing.r * 0.7, 0, Math.PI * 2); ctx.fill();
+    // Break up the flat dirt disc: speckles + grass tufts at the clearing edge.
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.35;
+      const rr = world.clearing.r * (0.55 + (i % 3) * 0.18);
+      const sx = world.clearing.x + Math.cos(a) * rr;
+      const sy = world.clearing.y + Math.sin(a) * rr * 0.85;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.10)' : 'rgba(255,235,190,0.07)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, 12 + (i % 4) * 4, 6 + (i % 3) * 2, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(20,40,12,0.55)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.2;
+      const gx = world.clearing.x + Math.cos(a) * world.clearing.r * 0.98;
+      const gy = world.clearing.y + Math.sin(a) * world.clearing.r * 0.98;
+      ctx.beginPath();
+      ctx.moveTo(gx - 5, gy); ctx.lineTo(gx - 3, gy - 9);
+      ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 11);
+      ctx.moveTo(gx + 5, gy); ctx.lineTo(gx + 3, gy - 9);
+      ctx.stroke();
+    }
     // Grass tufts.
     ctx.strokeStyle = 'rgba(20,40,12,0.5)';
     ctx.lineWidth = 2;
@@ -287,6 +309,20 @@ export class Renderer {
 
   drawWolves(ctx, world, time) {
     for (const w of world.wolves) {
+      // Wolves read larger at thumbnail size (v1: small grey shapes in the dark).
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.scale(1.2, 1.2);
+      ctx.translate(-w.x, -w.y);
+      // At night the grey wolf vanished into the dark: a faint moonlit rim
+      // so the silhouette reads outside the firelight.
+      if (world.isDark) {
+        const halo = ctx.createRadialGradient(w.x, w.y, 6, w.x, w.y, 52);
+        halo.addColorStop(0, 'rgba(190,200,255,0.20)');
+        halo.addColorStop(1, 'rgba(190,200,255,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(w.x, w.y, 52, 0, Math.PI * 2); ctx.fill();
+      }
       const run = Math.sin(time * 12 + w.x * 0.05) * 4;
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath(); ctx.ellipse(w.x, w.y + 12, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -310,18 +346,29 @@ export class Renderer {
       for (const lx of [-16, -6, 8, 18]) {
         ctx.beginPath(); ctx.moveTo(w.x + lx, w.y + 8); ctx.lineTo(w.x + lx + (lx % 2 === 0 ? run : -run) * 0.6, w.y + 16); ctx.stroke();
       }
-      // Eyes: red when hunting, pale when fleeing.
+      // Eyes: red when hunting, pale when fleeing — larger so the threat
+      // reads at thumbnail size in the dark.
       ctx.fillStyle = w.state === 'flee' ? '#c8c8d8' : '#ff4a3d';
-      ctx.beginPath(); ctx.arc(w.x + 30 * dir, w.y - 9, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(w.x + 30 * dir, w.y - 9, 4.0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,74,61,0.35)';
+      ctx.beginPath(); ctx.arc(w.x + 30 * dir, w.y - 9, 7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#f5ead0';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(w.state === 'flee' ? 'WOLF — fleeing!' : 'WOLF', w.x, w.y - 34);
+      // Never let the label hide under the HUD: clamp it below the toast row.
+      const camY = clamp(world.camera.y - CONFIG.viewH / 2, 0, CONFIG.worldH - CONFIG.viewH);
+      ctx.fillText(w.state === 'flee' ? 'WOLF — fleeing!' : 'WOLF', w.x, Math.max(w.y - 34, camY + 172));
+      ctx.restore();
     }
   }
 
   drawPlayer(ctx, world, time) {
     const p = world.player;
+    // Hero reads larger at thumbnail size (v1: ~36px tall in 1280x800).
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1.25, 1.25);
+    ctx.translate(-p.x, -p.y);
     const bob = p.moving ? Math.sin(p.walk) * 2.5 : Math.sin(time * 2) * 1;
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 18, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
@@ -370,6 +417,7 @@ export class Renderer {
     ctx.fillStyle = '#f5ead0';
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText('ASH — survivor', p.x, p.y + 36);
+    ctx.restore();
   }
 
   drawParticles(ctx, world) {
@@ -495,6 +543,10 @@ export class Renderer {
     ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('★ ' + objective, 24, 100);
+
+    // Objectives panel (left): the strongest entries show progression on
+    // screen — checklist, feats, counters. Ours showed only a tiny stat line.
+    if (world.phase === PHASES.PLAY) this.drawObjectives(ctx, world);
 
     // Message toast (hidden while the craft panel is open — it would sit under it).
     if (world.messageT > 0 && world.message && !world.craftOpen) {
@@ -626,6 +678,60 @@ export class Renderer {
       ctx.fillText(afford ? 'READY' : 'NEED MORE', px + pw - 22, y + 19);
       ctx.textAlign = 'left';
     });
+  }
+
+  drawObjectives(ctx, world) {
+    const objs = [
+      { label: 'Light a campfire', done: world.structures.some((s) => s.kind === 'campfire') },
+      { label: 'Build a shelter', done: world.structures.some((s) => s.kind === 'shelter') },
+      { label: `Gather 20 resources (${Math.min(world.stats.gathered, 20)}/20)`, done: world.stats.gathered >= 20 },
+      { label: 'Drive off a wolf', done: world.stats.wolvesRepelled >= 1 },
+    ];
+    const pw = 248;
+    const ph = 30 + objs.length * 22;
+    const px = 12;
+    const py = 152; // below the toast row; 118 covered the pond label in day shot
+    ctx.fillStyle = 'rgba(20,16,10,0.66)';
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(232,201,138,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.stroke();
+    ctx.fillStyle = '#ffd23d';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`✓ OBJECTIVES — Day ${world.day}`, px + 14, py + 20);
+    objs.forEach((o, i) => {
+      const y = py + 42 + i * 22;
+      ctx.fillStyle = o.done ? '#7ad06a' : PALETTE.textDim;
+      ctx.font = '13px sans-serif';
+      ctx.fillText(o.done ? '☑' : '☐', px + 14, y);
+      ctx.fillStyle = o.done ? PALETTE.text : PALETTE.textDim;
+      ctx.fillText(o.label, px + 36, y);
+    });
+  }
+
+  drawBanner(ctx, world, W, H) {
+    const a = clamp(Math.min(world.bannerT, 5 - world.bannerT + 0.6, 1), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(12,8,18,0.72)';
+    ctx.font = 'bold 15px sans-serif';
+    const subW = ctx.measureText(world.bannerSub).width;
+    const bw = Math.max(560, subW + 80);
+    // Bottom-centre, above the inventory: the centre placement covered the
+    // left wolf and the campfire label in the cover/night shots.
+    ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, 596, bw, 92, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,61,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, 596, bw, 92, 12); ctx.stroke();
+    ctx.fillStyle = '#ffd23d';
+    ctx.font = 'bold 40px Georgia, serif';
+    ctx.fillText(world.banner, W / 2, 646);
+    ctx.fillStyle = '#f5ead0';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(world.bannerSub, W / 2, 674);
+    ctx.restore();
   }
 
   drawTitle(ctx, world, W, H, time) {
